@@ -1839,6 +1839,12 @@ impl App {
             Action::PowerTap => return self.power_press(),
             Action::PowerHold => return self.hold_power(),
             Action::PowerOff => return,
+            Action::ToggleBacklight => {
+                if let Some(power) = &mut self.power {
+                    power.toggle_backlight();
+                }
+                return;
+            }
             _ => {}
         }
         if let Phase::SetClock {

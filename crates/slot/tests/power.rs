@@ -138,6 +138,10 @@ fn the_backlight_follows_brightness_from_boot() {
     assert_eq!(step.load(Ordering::Relaxed), 3);
     a.apply(Action::BrightnessUp);
     assert_eq!(step.load(Ordering::Relaxed), 4);
+    a.apply(Action::ToggleBacklight);
+    assert_eq!(step.load(Ordering::Relaxed), 0);
+    a.apply(Action::ToggleBacklight);
+    assert_eq!(step.load(Ordering::Relaxed), 4);
 }
 
 #[test]
