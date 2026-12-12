@@ -128,8 +128,8 @@ fn a_select_press_inside_the_tap_window_hands_back_the_release_it_interrupted() 
 fn menu_single_tap_opens_the_quick_menu() {
     let mut g = Gestures::new();
     assert!(g.feed(Down(Menu), 0).is_empty(), "acted on the press");
-    assert_eq!(g.feed(Up(Menu), 100), vec![QuickMenu]);
-    assert!(g.tick(451).is_empty(), "fired a second time on the timer");
+    assert!(g.feed(Up(Menu), 100).is_empty());
+    assert_eq!(g.tick(451), vec![QuickMenu]);
 }
 
 #[test]
@@ -137,8 +137,19 @@ fn menu_single_tap_opens_the_quick_menu_with_menu_dpad_display_enabled() {
     let mut g = Gestures::new();
     g.set_menu_dpad_display(true);
     assert!(g.feed(Down(Menu), 0).is_empty(), "acted on the press");
-    assert_eq!(g.feed(Up(Menu), 100), vec![QuickMenu]);
-    assert!(g.tick(451).is_empty(), "fired a second time on the timer");
+    assert!(g.feed(Up(Menu), 100).is_empty());
+    assert_eq!(g.tick(451), vec![QuickMenu]);
+}
+
+#[test]
+fn menu_shoulder_chords_keep_the_save_and_load_shortcuts() {
+    for (shoulder, action) in [(L1, LoadState), (R1, SaveState)] {
+        let mut g = Gestures::new();
+        assert!(g.feed(Down(Menu), 0).is_empty());
+        assert_eq!(g.feed(Down(shoulder), 50), vec![action]);
+        assert!(g.feed(Up(shoulder), 60).is_empty());
+        assert!(g.feed(Up(Menu), 70).is_empty());
+    }
 }
 
 #[test]
@@ -150,20 +161,22 @@ fn a_menu_hold_is_not_also_a_tap() {
 }
 
 #[test]
-fn menu_double_tap_opens_polaroids_immediately() {
+fn menu_double_tap_toggles_backlight_without_opening_quick_menu() {
     let mut g = Gestures::new();
     g.feed(Down(Menu), 0);
     g.feed(Up(Menu), 100);
-    assert_eq!(g.feed(Down(Menu), 300), vec![Polaroids]);
+    assert_eq!(g.feed(Down(A), 150), vec![GbaDown(A)]);
+    assert_eq!(g.feed(Up(A), 160), vec![GbaUp(A)]);
+    assert_eq!(g.feed(Down(Menu), 300), vec![ToggleBacklight]);
 }
 
 #[test]
-fn menu_double_tap_opens_polaroids_immediately_with_menu_dpad_display_enabled() {
+fn menu_double_tap_toggles_backlight_with_menu_dpad_display_enabled() {
     let mut g = Gestures::new();
     g.set_menu_dpad_display(true);
     g.feed(Down(Menu), 0);
     g.feed(Up(Menu), 100);
-    assert_eq!(g.feed(Down(Menu), 300), vec![Polaroids]);
+    assert_eq!(g.feed(Down(Menu), 300), vec![ToggleBacklight]);
 }
 
 #[test]
@@ -431,11 +444,11 @@ fn a_chorded_menu_never_arms_the_eject_hold() {
 fn a_chord_after_a_recent_menu_tap_is_still_the_menu() {
     let mut g = Gestures::new();
     g.feed(Down(Menu), 0);
-    assert_eq!(g.feed(Up(Menu), 100), vec![QuickMenu]);
+    assert!(g.feed(Up(Menu), 100).is_empty());
     g.feed(Down(Select), 150);
     assert_eq!(
         g.feed(Down(Menu), 200),
-        vec![GameMenu],
+        vec![QuickMenu, GameMenu],
         "a recent tap turned the chord into the switcher"
     );
 }
@@ -449,24 +462,26 @@ fn menu_under_a_select_the_game_already_has_is_not_the_menu() {
         g.feed(Down(Menu), 700).is_empty(),
         "a SELECT the game already owns still chorded"
     );
-    assert_eq!(g.feed(Up(Menu), 800), vec![QuickMenu]);
+    assert!(g.feed(Up(Menu), 800).is_empty());
+    assert_eq!(g.tick(1_151), vec![QuickMenu]);
 }
 
 #[test]
 fn the_menu_button_still_works_after_a_chord() {
     let mut g = Gestures::new();
     g.feed(Down(Menu), 0);
-    assert_eq!(g.feed(Up(Menu), 100), vec![QuickMenu]);
+    assert!(g.feed(Up(Menu), 100).is_empty());
     g.feed(Down(Select), 150);
-    assert_eq!(g.feed(Down(Menu), 200), vec![GameMenu]);
+    assert_eq!(g.feed(Down(Menu), 200), vec![QuickMenu, GameMenu]);
     assert!(g.feed(Up(Menu), 250).is_empty());
     assert!(g.feed(Up(Select), 260).is_empty());
     assert!(
         g.feed(Down(Menu), 400).is_empty(),
         "the tap before the chord was still standing as half of a double tap"
     );
+    assert!(g.feed(Up(Menu), 450).is_empty());
     assert_eq!(
-        g.feed(Up(Menu), 450),
+        g.tick(801),
         vec![QuickMenu],
         "the chord left the menu button dead"
     );

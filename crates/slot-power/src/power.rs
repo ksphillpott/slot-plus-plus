@@ -6,6 +6,7 @@ use crate::{Battery, Charge, LedState, LidPolicy, Platform};
 pub struct Power {
     platform: Box<dyn Platform>,
     level: u8,
+    backlight_enabled: bool,
     closed: bool,
     timeout: Duration,
 }
@@ -15,16 +16,33 @@ impl Power {
         Power {
             platform,
             level: 0,
+            backlight_enabled: true,
             closed: false,
             timeout,
         }
     }
 
     pub fn set_backlight(&mut self, step: u8) {
-        self.level = step;
-        if !self.closed {
-            self.platform.set_backlight(step);
+        if step == 0 {
+            self.backlight_enabled = false;
+        } else {
+            self.level = step;
         }
+        self.apply_backlight();
+    }
+
+    pub fn toggle_backlight(&mut self) {
+        self.backlight_enabled = !self.backlight_enabled;
+        self.apply_backlight();
+    }
+
+    fn apply_backlight(&mut self) {
+        let level = if self.backlight_enabled && !self.closed {
+            self.level
+        } else {
+            0
+        };
+        self.platform.set_backlight(level);
     }
 
     pub fn battery(&self) -> Option<Battery> {
@@ -86,12 +104,12 @@ impl LidPolicy for Power {
             return;
         }
         self.closed = true;
-        self.platform.set_backlight(0);
+        self.apply_backlight();
     }
 
     fn on_open(&mut self) {
         self.closed = false;
-        self.platform.set_backlight(self.level);
+        self.apply_backlight();
     }
 
     fn timeout(&self) -> Duration {

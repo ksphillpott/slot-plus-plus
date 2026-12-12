@@ -22,6 +22,7 @@ pub enum Action {
     Insert,
     Eject,
     Polaroids,
+    ToggleBacklight,
     SaveState,
     LoadState,
     RewindStart,
@@ -117,14 +118,29 @@ impl Gestures {
     }
 
     pub fn feed(&mut self, ev: RawEvent, now: Millis) -> Vec<Action> {
-        match ev {
+        let mut out = Vec::new();
+        if let Some(tap) = self.menu_last_tap {
+            if now.saturating_sub(tap) > MENU_DOUBLE_TAP_MS {
+                self.menu_last_tap = None;
+                out.push(Action::QuickMenu);
+            }
+        }
+        out.extend(match ev {
             RawEvent::Down(b) => self.down(b, now),
             RawEvent::Up(b) => self.up(b, now),
-        }
+        });
+        out
     }
 
     pub fn tick(&mut self, now: Millis) -> Vec<Action> {
         let mut out = Vec::new();
+        if self
+            .menu_last_tap
+            .is_some_and(|tap| now.saturating_sub(tap) > MENU_DOUBLE_TAP_MS)
+        {
+            self.menu_last_tap = None;
+            out.push(Action::QuickMenu);
+        }
         if let Select::ReleaseDue(due) = self.select {
             if now >= due {
                 self.select = Select::Idle;
@@ -170,10 +186,27 @@ impl Gestures {
         if let Some((bit, action)) = self.menu_display_chord(b) {
             self.menu_display_chorded = true;
             self.menu_down_at = None;
-            self.menu_last_tap = None;
+            let mut out = self
+                .menu_last_tap
+                .take()
+                .map(|_| vec![Action::QuickMenu])
+                .unwrap_or_default();
             self.menu_eject_fired = false;
             self.chord_held |= bit;
-            return vec![action];
+            out.push(action);
+            return out;
+        }
+        if let (Some(menu), Some((bit, action))) = (self.menu_down_at, chord(b)) {
+            if now.saturating_sub(menu) <= SELECT_CHORD_MS
+                && matches!(b, Btn::L1 | Btn::R1)
+            {
+                self.menu_display_chorded = true;
+                self.menu_down_at = None;
+                self.menu_last_tap = None;
+                self.menu_eject_fired = false;
+                self.chord_held |= bit;
+                return vec![action];
+            }
         }
         if let (true, Some((bit, action))) = (self.chording(now), chord(b)) {
             self.mark_chorded();
@@ -288,14 +321,19 @@ impl Gestures {
         if self.chording(now) {
             self.mark_chorded();
             self.menu_down_at = None;
-            self.menu_last_tap = None;
-            return vec![Action::GameMenu];
+            let mut out = self
+                .menu_last_tap
+                .take()
+                .map(|_| vec![Action::QuickMenu])
+                .unwrap_or_default();
+            out.push(Action::GameMenu);
+            return out;
         }
         if let Some(tap) = self.menu_last_tap {
             if now.saturating_sub(tap) <= MENU_DOUBLE_TAP_MS {
                 self.menu_last_tap = None;
                 self.menu_down_at = None;
-                return vec![Action::Polaroids];
+                return vec![Action::ToggleBacklight];
             }
         }
         self.menu_down_at = Some(now);
@@ -317,10 +355,7 @@ impl Gestures {
         self.menu_eject_fired = false;
         let tapped = !ejected && now.saturating_sub(d) < MENU_TAP_MS;
         self.menu_last_tap = tapped.then_some(now);
-        match tapped {
-            true => vec![Action::QuickMenu],
-            false => Vec::new(),
-        }
+        Vec::new()
     }
 
     fn power_up(&mut self) -> Vec<Action> {

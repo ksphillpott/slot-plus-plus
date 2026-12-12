@@ -91,3 +91,70 @@ fn a_level_set_while_shut_waits_for_the_open() {
     p.on_open();
     assert_eq!(step.load(Ordering::Relaxed), 9);
 }
+
+#[test]
+fn toggle_restores_the_preferred_brightness() {
+    let (mut p, step) = lit();
+    p.set_backlight(4);
+    p.toggle_backlight();
+    assert_eq!(step.load(Ordering::Relaxed), 0);
+    p.toggle_backlight();
+    assert_eq!(step.load(Ordering::Relaxed), 4);
+}
+
+#[test]
+fn toggle_restores_different_brightness_levels() {
+    for level in [1, 3, 7, 9] {
+        let (mut p, step) = lit();
+        p.set_backlight(level);
+        p.toggle_backlight();
+        p.toggle_backlight();
+        assert_eq!(step.load(Ordering::Relaxed), level);
+    }
+}
+
+#[test]
+fn brightness_changes_while_off_are_used_when_turned_back_on() {
+    let (mut p, step) = lit();
+    p.set_backlight(4);
+    p.toggle_backlight();
+    p.set_backlight(8);
+    assert_eq!(step.load(Ordering::Relaxed), 0);
+    p.toggle_backlight();
+    assert_eq!(step.load(Ordering::Relaxed), 8);
+}
+
+#[test]
+fn zero_turns_the_light_off_without_losing_preferred_brightness() {
+    let (mut p, step) = lit();
+    p.set_backlight(6);
+    p.set_backlight(0);
+    assert_eq!(step.load(Ordering::Relaxed), 0);
+    p.toggle_backlight();
+    assert_eq!(step.load(Ordering::Relaxed), 6);
+}
+
+#[test]
+fn lid_transitions_preserve_the_toggle_state() {
+    let (mut p, step) = lit();
+    p.set_backlight(5);
+    p.toggle_backlight();
+    p.on_close();
+    p.on_open();
+    assert_eq!(step.load(Ordering::Relaxed), 0);
+    p.toggle_backlight();
+    p.on_close();
+    p.on_open();
+    assert_eq!(step.load(Ordering::Relaxed), 5);
+}
+
+#[test]
+fn a_brightness_change_while_lid_is_closed_is_restored_when_opened() {
+    let (mut p, step) = lit();
+    p.set_backlight(2);
+    p.on_close();
+    p.set_backlight(9);
+    assert_eq!(step.load(Ordering::Relaxed), 0);
+    p.on_open();
+    assert_eq!(step.load(Ordering::Relaxed), 9);
+}
